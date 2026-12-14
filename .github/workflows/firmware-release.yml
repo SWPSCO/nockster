@@ -7,7 +7,7 @@ name: Firmware release
 #   - latest.json                  (OTA release index; versioned relative asset URLs)
 #
 # These are ALSO published to Cloudflare R2 (r2:swpsco/nockster/updates/) and served
-# at https://bin.aeroe.io/nockster/updates/latest.json. The web app fetches the index
+# at https://bin.nockster.com/nockster/updates/latest.json. The web app fetches the index
 # from there at runtime, so the OTA channel is decoupled from the GitHub Pages deploy
 # (web commits to master no longer overwrite the release index).
 #

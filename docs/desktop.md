@@ -147,10 +147,10 @@ After all desktop builds pass on `master`, CI uploads the downloads to
 `r2:swpsco/fletch/` using the `RCLONE_B64` secret. The public links stay the same
 as new versions ship:
 
-- [Linux AppImage](https://bin.aeroe.io/fletch/nockster-linux-x64-latest.AppImage)
-- [Linux Debian package](https://bin.aeroe.io/fletch/nockster-linux-x64-latest.deb)
-- [macOS Apple Silicon](https://bin.aeroe.io/fletch/nockster-macos-arm64-latest.dmg)
-- [Windows x86-64](https://bin.aeroe.io/fletch/nockster-windows-x64-latest.exe)
+- [Linux AppImage](https://bin.nockster.com/fletch/nockster-linux-x64-latest.AppImage)
+- [Linux Debian package](https://bin.nockster.com/fletch/nockster-linux-x64-latest.deb)
+- [macOS Apple Silicon](https://bin.nockster.com/fletch/nockster-macos-arm64-latest.dmg)
+- [Windows x86-64](https://bin.nockster.com/fletch/nockster-windows-x64-latest.exe)
 
 Each download has a matching `.sha256` file. Branch builds remain in GitHub
 Actions and do not replace these downloads. Windows may show a trust prompt

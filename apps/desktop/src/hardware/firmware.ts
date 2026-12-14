@@ -13,7 +13,7 @@ import {
 import { hardwareSession } from './session';
 import { canReadBootStatus, encryptedBootStatusRelease } from './firmwarePolicy';
 
-const releaseIndex = 'https://bin.aeroe.io/nockster/updates/latest.json';
+const releaseIndex = 'https://bin.nockster.com/nockster/updates/latest.json';
 
 interface FirmwareState {
   connectionId: number;

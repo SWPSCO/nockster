@@ -179,4 +179,4 @@ jobs:
             --s3-no-check-bucket \
             --header-upload 'Cache-Control: no-cache, no-transform' \
             --header-upload 'Content-Type: application/json'
-          printf 'Desktop downloads: https://bin.aeroe.io/fletch/nockster-<platform>-latest.<ext>\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Desktop downloads: https://bin.nockster.com/fletch/nockster-<platform>-latest.<ext>\n' >> "$GITHUB_STEP_SUMMARY"

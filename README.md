@@ -97,8 +97,8 @@ The root `.github/workflows/` directory contains both wallet and hardware jobs.
 
 `release-version.json` contains the wallet version and persistent build sequence
 offset. Store publication is selected explicitly in the wallet release workflow.
-Wallet downloads use `https://bin.aeroe.io/fletch/`; firmware updates use
-`https://bin.aeroe.io/nockster/updates/`. The hardware web app deploys to
+Wallet downloads use `https://bin.nockster.com/fletch/`; firmware updates use
+`https://bin.nockster.com/nockster/updates/`. The hardware web app deploys to
 `https://my.nockster.com`.
 
 See [releases](docs/releases.md), [Google Play setup](docs/google-play.md), and

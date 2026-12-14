@@ -5,7 +5,7 @@ import { basename, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { releaseMetadata } from './plan.mjs';
 
-export const updateOrigin = 'https://bin.aeroe.io/fletch/updates';
+export const updateOrigin = 'https://bin.nockster.com/fletch/updates';
 const formats = {
   'linux-x64': [
     ['linux-x86_64-appimage', 'AppImage'],

@@ -170,7 +170,7 @@ an update ready, and verifies cached bytes again immediately before installation
 installation and desktop installation cannot run together. Development builds do
 not update themselves.
 
-The feed is `https://bin.aeroe.io/fletch/updates/latest.json`. CI publishes immutable,
+The feed is `https://bin.nockster.com/fletch/updates/latest.json`. CI publishes immutable,
 versioned packages before publishing the feed, and prevents an older workflow run
 from replacing a newer release. Each desktop release intended for automatic update
 needs a higher version in `release-version.json`; rebuilding the same version does

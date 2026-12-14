@@ -152,7 +152,7 @@ async fn prepare_update(app: &tauri::AppHandle, state: &AppUpdates) -> Result<()
         return Ok(());
     }
     if update.download_url.scheme() != "https"
-        || update.download_url.host_str() != Some("bin.aeroe.io")
+        || update.download_url.host_str() != Some("bin.nockster.com")
         || !update.download_url.path().starts_with("/fletch/updates/")
     {
         return Err("Update download URL is not trusted".into());

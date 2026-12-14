@@ -4,12 +4,12 @@ name: Deploy web (GitHub Pages)
 #
 # The OTA release index + firmware assets are NOT bundled here — they live on
 # Cloudflare R2 (published by the firmware-release workflow) and the app fetches
-# them at runtime from https://bin.aeroe.io/nockster/updates/latest.json. That
+# them at runtime from https://bin.nockster.com/nockster/updates/latest.json. That
 # keeps web deploys (this workflow) from ever overwriting the release channel, so
 # this only needs to run when the web sources change.
 #
 # NOTE: because the index/firmware are now fetched cross-origin, the R2 public
-# domain (bin.aeroe.io) must send CORS headers allowing https://my.nockster.com
+# domain (bin.nockster.com) must send CORS headers allowing https://my.nockster.com
 # (GET + the relevant headers). Configure a CORS rule on the swpsco bucket once.
 #
 # One-time setup in repo Settings:
@@ -97,7 +97,7 @@ jobs:
         env:
           # OTA index lives on R2 (published by the firmware-release workflow).
           # Overridable in-app (localStorage / advanced panel).
-          VITE_NOCKSTER_RELEASE_INDEX_URL: https://bin.aeroe.io/nockster/updates/latest.json
+          VITE_NOCKSTER_RELEASE_INDEX_URL: https://bin.nockster.com/nockster/updates/latest.json
           # GitHub Pages is static, so production calls the CORS-enabled edge RPC directly.
           VITE_NOCKBLOCKS_RPC_URL: https://nockblocks.com/rpc
         run: |

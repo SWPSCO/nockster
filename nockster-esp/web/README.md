@@ -35,7 +35,7 @@ npm ci
 npm run dev
 ```
 
-The default release index is `https://bin.aeroe.io/nockster/updates/latest.json`
+The default release index is `https://bin.nockster.com/nockster/updates/latest.json`
 (published to Cloudflare R2 by the firmware-release workflow). To point a dev or
 hosted build at a different index:
 

@@ -28,7 +28,7 @@
   "plugins": {
     "updater": {
       "pubkey": "",
-      "endpoints": ["https://bin.aeroe.io/fletch/updates/latest.json"],
+      "endpoints": ["https://bin.nockster.com/fletch/updates/latest.json"],
       "requireSignedVersion": true,
       "windows": { "installMode": "passive" }
     }

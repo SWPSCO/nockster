@@ -75,7 +75,7 @@ else
 fi
 
 # OTA release index with versioned relative asset URLs (published to R2 at
-# bin.aeroe.io/nockster/updates/ by the firmware-release workflow). Keep the
+# bin.nockster.com/nockster/updates/ by the firmware-release workflow). Keep the
 # artifact URLs immutable so a fresh latest.json cannot pair with a cached old
 # nockster-fw.bin from a previous release.
 cargo run -q -p nockster-cli --bin nockster-cli -- update index \

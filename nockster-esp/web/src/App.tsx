@@ -99,7 +99,7 @@ type DeviceStatusSnapshot = {
   securityStatus: SecurityStatus | null;
   updateBootStatus: UpdateBootStatus | null;
 };
-const DEFAULT_RELEASE_INDEX_PATH = 'https://bin.aeroe.io/nockster/updates/latest.json';
+const DEFAULT_RELEASE_INDEX_PATH = 'https://bin.nockster.com/nockster/updates/latest.json';
 const RELEASE_INDEX_STORAGE_KEY = 'nockster.update.releaseIndexUrl.v1';
 const ENCRYPTED_BOOT_STATUS_SAFE_RELEASE = 11;
 const MANUAL_URL = 'https://my.nockster.com/manual/';

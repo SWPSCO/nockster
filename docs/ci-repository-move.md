@@ -41,7 +41,7 @@ Verify that repository or organization policies expose these secrets to
 Keep the same signing identities. The extension ID is
 `nalokkijbnoknjoojndhgdlapkfjgamb`, and the desktop app identifier is
 `io.swps.nockster.desktop`. Wallet downloads continue to use
-`r2:swpsco/fletch/` and `https://bin.aeroe.io/fletch/`.
+`r2:swpsco/fletch/` and `https://bin.nockster.com/fletch/`.
 
 The iOS runner needs labels `self-hosted`, `macOS`, and `ARM64`, Xcode 26+, and
 access to this repository. The destination has a registered `np-macmini` runner;

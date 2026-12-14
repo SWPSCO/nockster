@@ -9,6 +9,21 @@ import { createServer, type AddressInfo, type Socket } from 'node:net';
 
 const require = createRequire(import.meta.url);
 
+test('Capacitor extracts the Android template with its tar dependency', async () => {
+  const cli = createRequire(require.resolve('@capacitor/cli/package.json'));
+  const { extractTemplate } = cli('./dist/util/template.js');
+  const directory = mkdtempSync(join(tmpdir(), 'nockster-capacitor-'));
+  try {
+    await extractTemplate(cli.resolve('./assets/android-template.tar.gz'), directory);
+    assert.match(
+      readFileSync(join(directory, 'app/build.gradle'), 'utf8'),
+      /com.android.application/
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('FTP directory listings ignore prototype names supplied by a server', () => {
   const ftpRequire = createRequire(require.resolve('get-uri'));
   const { parseList } = ftpRequire('basic-ftp/dist/parseList.js');

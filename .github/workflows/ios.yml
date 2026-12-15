@@ -16,50 +16,43 @@ on:
 permissions:
   contents: read
 
-# The signing keychain search list belongs to the runner's user account.
-concurrency:
-  group: nockster-ios-signing
-  cancel-in-progress: false
+env:
+  NOCKSTER_VERSION: ${{ inputs.version }}
+  NOCKSTER_BUILD_NUMBER: ${{ inputs.build_number }}
 
 jobs:
-  build:
-    runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 60
-    env:
-      GIT_CONFIG_COUNT: '1'
-      GIT_CONFIG_KEY_0: credential.helper
-      GIT_CONFIG_VALUE_0: ''
-      GIT_TERMINAL_PROMPT: '0'
-      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
-      NOCKSTER_VERSION: ${{ inputs.version }}
-      NOCKSTER_BUILD_NUMBER: ${{ inputs.build_number }}
+  login:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone-17, iPad-A16]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Set this run's build directory
-        run: echo "IOS_BUILD_ROOT=$RUNNER_TEMP/nockster-ios-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
-      - name: Check Apple build tools
-        shell: bash
-        run: |
-          set -euo pipefail
-          XCODE_VERSION=$(xcodebuild -version | awk '/^Xcode / {print $2}')
-          if [ "${XCODE_VERSION%%.*}" -lt 26 ]; then
-            echo "::error::Xcode 26 or newer is required; runner has $XCODE_VERSION."
-            exit 1
-          fi
-          SDK_VERSION=$(xcrun --sdk iphoneos --show-sdk-version)
-          test "${SDK_VERSION%%.*}" -ge 26
-      - uses: ./.github/actions/setup-js
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: ./.github/actions/setup-ios
+      - name: Test wallet login
+        run: python3 scripts/ci/ios-login-tests.py "$IOS_BUILD_ROOT" "${{ matrix.device }}"
+      - name: Upload test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: wallet-engine
-          path: packages/wallet
-      - name: Bundle wallet engine for iOS
-        run: |
-          npm run build:mobile:web
-          npm exec --workspace @nockster/mobile -- cap sync ios
-          node scripts/configure-mobile.mjs
+          name: ios-login-${{ matrix.device }}
+          path: ${{ env.IOS_BUILD_ROOT }}/*.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
+  build:
+    needs: login
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ios
       - name: Build simulator app
         shell: bash
         run: |
@@ -74,8 +67,6 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent \
             "$IOS_BUILD_ROOT/simulator/Build/Products/Debug-iphonesimulator/App.app" \
             "release/ios/nockster-ios-simulator-$NOCKSTER_VERSION-$NOCKSTER_BUILD_NUMBER.zip"
-      - name: Test wallet login on iPhone and iPad
-        run: python3 scripts/ci/ios-login-tests.py "$IOS_BUILD_ROOT/login"
       - name: Install distribution signing identity
         env:
           IOS_DISTRIBUTION_P12_B64: ${{ secrets.IOS_DISTRIBUTION_P12_B64 }}
@@ -97,7 +88,11 @@ jobs:
             OTHER_CODE_SIGN_FLAGS="--keychain $IOS_BUILD_ROOT/signing.keychain-db" archive
           xcodebuild -exportArchive -archivePath "$IOS_BUILD_ROOT/Nockster.xcarchive" \
             -exportPath "$IOS_BUILD_ROOT/export" -exportOptionsPlist "$IOS_BUILD_ROOT/ExportOptions.plist"
-          codesign --verify --deep --strict "$IOS_BUILD_ROOT/Nockster.xcarchive/Products/Applications/App.app"
+          app="$IOS_BUILD_ROOT/Nockster.xcarchive/Products/Applications/App.app"
+          codesign --verify --deep --strict "$app"
+          sdk=$(plutil -extract DTSDKName raw "$app/Info.plist")
+          echo "Archived app SDK: $sdk"
+          [[ "$sdk" == iphoneos27.* ]]
           cp "$IOS_BUILD_ROOT/export/App.ipa" "release/ios/nockster-ios-$NOCKSTER_VERSION-$NOCKSTER_BUILD_NUMBER.ipa"
           ditto -c -k --keepParent "$IOS_BUILD_ROOT/Nockster.xcarchive/dSYMs" \
             "release/ios/nockster-ios-symbols-$NOCKSTER_VERSION-$NOCKSTER_BUILD_NUMBER.zip"
@@ -121,9 +116,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ios-build-results
-          path: |
-            ${{ env.IOS_BUILD_ROOT }}/*.xcresult
-            ${{ env.IOS_BUILD_ROOT }}/login/*.xcresult
+          path: ${{ env.IOS_BUILD_ROOT }}/*.xcresult
           if-no-files-found: ignore
           retention-days: 7
       - name: Remove signing identity, profile, and build products

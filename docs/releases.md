@@ -100,10 +100,11 @@ base64 -i /path/to/Nockster.mobileprovision | gh secret set IOS_PROVISIONING_PRO
 gh secret set IOS_DISTRIBUTION_P12_PASSWORD --org SWPSCO --repos nockster
 ```
 
-The runner needs labels `self-hosted`, `macOS`, `ARM64`, Xcode 26 or newer at
-`/Applications/Xcode.app`, the iPhoneOS and simulator SDKs, accepted Xcode license,
-and completed first-launch setup. Node 22 is installed by the workflow. The
-shared Rust/WASM build runs on Linux, so the Mac only builds the native app.
+The iOS job runs on GitHub’s [`xcode-27` image](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
+The device and simulator SDKs must both be 27.x. The job verifies the archived
+app’s `DTSDKName` before publishing artifacts. The deployment target is iOS 26.
+To verify signing without uploading to TestFlight, dispatch **Build and release
+Nockster** with `platform=ios` and all publication options clear.
 
 Signing uses a random-password, per-run keychain and a per-run profile file.
 The helper checks expiration, App ID, profile distribution type, and certificate

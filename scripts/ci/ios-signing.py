@@ -74,7 +74,7 @@ def install(root):
     matches = [sha for sha, _ in re.findall(r'([A-F0-9]{40}) "([^"]+)"', identities) if sha in allowed]
     if len(matches) != 1:
         raise ValueError('The P12 must contain one valid signing identity included in the App Store profile')
-    # Xcode 26 reads profiles from this directory. A run-specific filename leaves
+    # Xcode reads profiles from this directory. A run-specific filename leaves
     # profiles belonging to the developer or other projects untouched.
     profile_dir = Path.home() / 'Library/Developer/Xcode/UserData/Provisioning Profiles'
     profile_dir.mkdir(parents=True, exist_ok=True)

@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Run the bundled wallet's login regression on disposable review-device simulators.
 
-Requires `npm run mobile:sync` and Xcode 26+ with an iOS simulator runtime.
+Requires `npm run mobile:sync` and Xcode 27 with an iOS 27 simulator runtime.
 Usage: python3 scripts/ci/ios-login-tests.py /tmp/nockster-ios-login
 """
 
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -16,19 +15,31 @@ def output(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
+MODELS = ("iPhone-17", "iPad-A16")
+
+
+def login_runtime(runtimes):
+    required = {f"com.apple.CoreSimulator.SimDeviceType.{model}" for model in MODELS}
+    candidates = [
+        runtime for runtime in runtimes
+        if runtime["isAvailable"]
+        and runtime["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-27-")
+        and required.issubset(device["identifier"] for device in runtime["supportedDeviceTypes"])
+    ]
+    if not candidates:
+        raise SystemExit(f"Install an iOS 27 runtime that supports {' and '.join(MODELS)}")
+    return max(candidates, key=lambda runtime: tuple(map(int, runtime["version"].split("."))))
+
+
 def main():
-    os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
     build_root = Path(sys.argv[1]).resolve()
     build_root.mkdir(parents=True, exist_ok=True)
     runtimes = json.loads(output("xcrun", "simctl", "list", "runtimes", "--json"))["runtimes"]
-    runtime = max(
-        (r for r in runtimes if r["isAvailable"] and r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-")
-         and int(r["version"].split(".")[0]) >= 26),
-        key=lambda r: tuple(map(int, r["version"].split("."))),
-    )
+    runtime = login_runtime(runtimes)
+    print(f"Testing on {runtime['name']} with {', '.join(MODELS)}", flush=True)
     devices = []
     try:
-        for model in ("iPhone-17-Pro-Max", "iPad-Air-11-inch-M3"):
+        for model in MODELS:
             devices.append(output(
                 "xcrun", "simctl", "create", f"Nockster login test {model}",
                 f"com.apple.CoreSimulator.SimDeviceType.{model}", runtime["identifier"],

@@ -16,21 +16,11 @@ on:
 permissions:
   contents: read
 
-# The signing keychain search list belongs to the runner's user account.
-concurrency:
-  group: nockster-ios-signing
-  cancel-in-progress: false
-
 jobs:
   build:
-    runs-on: [self-hosted, macOS, ARM64]
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
-      GIT_CONFIG_COUNT: '1'
-      GIT_CONFIG_KEY_0: credential.helper
-      GIT_CONFIG_VALUE_0: ''
-      GIT_TERMINAL_PROMPT: '0'
-      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
       NOCKSTER_VERSION: ${{ inputs.version }}
       NOCKSTER_BUILD_NUMBER: ${{ inputs.build_number }}
     steps:
@@ -43,13 +33,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          XCODE_VERSION=$(xcodebuild -version | awk '/^Xcode / {print $2}')
-          if [ "${XCODE_VERSION%%.*}" -lt 26 ]; then
-            echo "::error::Xcode 26 or newer is required; runner has $XCODE_VERSION."
-            exit 1
-          fi
-          SDK_VERSION=$(xcrun --sdk iphoneos --show-sdk-version)
-          test "${SDK_VERSION%%.*}" -ge 26
+          xcodebuild -version
+          for sdk in iphoneos iphonesimulator; do
+            version=$(xcrun --sdk "$sdk" --show-sdk-version)
+            echo "$sdk SDK $version"
+            if [[ "${version%%.*}" != 27 ]]; then
+              echo "::error::Expected $sdk SDK 27.x, found $version"
+              exit 1
+            fi
+          done
       - uses: ./.github/actions/setup-js
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -97,7 +89,11 @@ jobs:
             OTHER_CODE_SIGN_FLAGS="--keychain $IOS_BUILD_ROOT/signing.keychain-db" archive
           xcodebuild -exportArchive -archivePath "$IOS_BUILD_ROOT/Nockster.xcarchive" \
             -exportPath "$IOS_BUILD_ROOT/export" -exportOptionsPlist "$IOS_BUILD_ROOT/ExportOptions.plist"
-          codesign --verify --deep --strict "$IOS_BUILD_ROOT/Nockster.xcarchive/Products/Applications/App.app"
+          app="$IOS_BUILD_ROOT/Nockster.xcarchive/Products/Applications/App.app"
+          codesign --verify --deep --strict "$app"
+          sdk=$(plutil -extract DTSDKName raw "$app/Info.plist")
+          echo "Archived app SDK: $sdk"
+          [[ "$sdk" == iphoneos27.* ]]
           cp "$IOS_BUILD_ROOT/export/App.ipa" "release/ios/nockster-ios-$NOCKSTER_VERSION-$NOCKSTER_BUILD_NUMBER.ipa"
           ditto -c -k --keepParent "$IOS_BUILD_ROOT/Nockster.xcarchive/dSYMs" \
             "release/ios/nockster-ios-symbols-$NOCKSTER_VERSION-$NOCKSTER_BUILD_NUMBER.zip"

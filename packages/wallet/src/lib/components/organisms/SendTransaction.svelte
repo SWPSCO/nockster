@@ -1,7 +1,7 @@
 <script lang="ts">
   import { formatUsdEstimate } from '../../utils/usd';
   import PaymentPassword from '../molecules/PaymentPassword.svelte';
-  let confirmingPayment = false;
+  import SweepWarning from '../molecules/SweepWarning.svelte';
   import { onMount, onDestroy } from 'svelte';
   import Header from '../molecules/Header.svelte';
   import { router } from '../../stores/router';
@@ -10,6 +10,7 @@
   import {
     nocksToNicks,
     nicksToNocks,
+    formatExactNocks,
     formatNocksNumberWithSeparator,
     formatNocksWithSeparator,
     parseNocksInput,
@@ -39,6 +40,14 @@
     amount: string;
     sweep?: boolean;
   };
+
+  let confirmingPayment = false;
+  let sweepReview: {
+    key: string;
+    address: string;
+    amount: Nicks;
+    fee: Nicks;
+  } | null = null;
 
   let recipients: Recipient[] = [{ address: '', amount: '' }];
   let isSending = false;
@@ -198,13 +207,8 @@
         recipients[0].address.trim() !== address
       )
         return;
-      const whole = amount / 65536n;
-      const fractional = (((amount % 65536n) * 10n ** 16n) / 65536n)
-        .toString()
-        .padStart(16, '0')
-        .replace(/0+$/, '');
       recipients[0].sweep = true;
-      recipients[0].amount = `${whole}${fractional ? '.' + fractional : ''}`;
+      recipients[0].amount = formatExactNocks(amount);
       recipients = [...recipients];
       error = null;
     } catch (err) {
@@ -419,10 +423,20 @@
     }, 500); // 500ms debounce
   }
 
-  // Trigger fee preview when recipients change
-  $: if (recipients && privateOutputs !== undefined && availableNotes && $activeWallet && bridgeMode !== undefined && bridgeEvmAddress !== undefined && bridgeAmountNocks !== undefined && canPreviewFee !== undefined) {
-    debouncedFeePreview();
-  }
+  // Mouse and keyboard activity also update the wallet store. Only invalidate
+  // the quote when a payment input changes, so a click can finish normally.
+  $: previewKey = JSON.stringify({
+    wallet: $activeWallet?.id,
+    source: $activeWallet?.addresses[0],
+    hardware: isHardwareWallet,
+    notes: canPreviewFee ? availableNotes : [],
+    recipients,
+    privateOutputs,
+    bridgeMode,
+    bridgeEvmAddress,
+    bridgeAmountNocks
+  });
+  $: if (previewKey) debouncedFeePreview();
 
   // Cleanup on destroy
   onDestroy(() => {
@@ -432,7 +446,33 @@
     }
   });
 
+  function reviewPayment() {
+    if (!sweep) {
+      confirmingPayment = true;
+      return;
+    }
+    if (!$activeWallet || calculatedFee === null) return;
+    sweepReview = {
+      key: previewKey,
+      address: recipients[0].address.trim(),
+      amount: totalAmountNicks,
+      fee: calculatedFee
+    };
+  }
+
+  function cancelPayment() {
+    confirmingPayment = false;
+    sweepReview = null;
+  }
+
   async function handleSendTransaction() {
+    const reviewed = sweepReview;
+    cancelPayment();
+    if (sweep !== Boolean(reviewed) ||
+        (reviewed && (reviewed.key !== previewKey || reviewed.fee !== calculatedFee))) {
+      error = 'Payment changed. Review the full balance again.';
+      return;
+    }
     // Handle bridge mode
     if (bridgeMode) {
       return handleBridgeTransaction();
@@ -488,7 +528,7 @@
         recipientsData,
         'standard',
         canUseCachedTx ? (cachedTransaction ?? undefined) : undefined,
-        { privateOutputs, sweep, expectedNetworkFee: sweep && calculatedFee !== null ? Number(calculatedFee) : undefined }
+        { privateOutputs, sweep, expectedNetworkFee: reviewed ? Number(reviewed.fee) : undefined }
       );
 
       // Clear cache after successful send
@@ -894,7 +934,7 @@
     {:else}
       <button
         class="btn-primary"
-        onclick={() => { confirmingPayment = true; }}
+        onclick={reviewPayment}
         disabled={recipients.filter(r => r.address.trim() && (parseNocksInput(r.amount) ?? 0n) > 0n)
           .length === 0 || isSending || (sweep && (calculatedFee === null || isCalculatingFee || Boolean(feeError)))}
       >
@@ -905,7 +945,15 @@
 </div>
 
 {#if confirmingPayment}
-  <PaymentPassword onCancel={() => { confirmingPayment = false; }} onConfirm={async () => { confirmingPayment = false; await handleSendTransaction(); }} />
+  <PaymentPassword onCancel={cancelPayment} onConfirm={handleSendTransaction} />
+{:else if sweepReview}
+  <SweepWarning
+    address={sweepReview.address}
+    amount={sweepReview.amount}
+    fee={sweepReview.fee}
+    onCancel={cancelPayment}
+    onContinue={() => { confirmingPayment = true; }}
+  />
 {/if}
 
 <style>

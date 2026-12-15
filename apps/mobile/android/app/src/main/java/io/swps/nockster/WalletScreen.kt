@@ -537,6 +537,7 @@ private fun SendScreen(model: WalletModel) {
         bridgeQuoteNote = if (reply.isNull("error")) null else reply.getString("error")
     }
     var privateOutputs by remember { mutableStateOf(false) }
+    var sweepWarning by remember { mutableStateOf<JSONObject?>(null) }
     var preview by remember { mutableStateOf<JSONObject?>(null) }
     var submitted by remember { mutableStateOf<String?>(null) }
     var inNicks by remember { mutableStateOf(false) }
@@ -643,7 +644,8 @@ private fun SendScreen(model: WalletModel) {
         val fields = if (bridgeMode) JSONObject().put("bridge", JSONObject().put("destination", bridgeDestination).put("amount", bridgeAmount))
             else JSONObject().put("recipients", inputs).put("amountUnit", if (inNicks) "nicks" else "nock").put("privateOutputs", privateOutputs)
         fields.put("sweep", if (bridgeMode) bridgeSweep else paymentSweep)
-        preview = model.perform("prepare", fields)?.optJSONObject("preview")
+        val payment = model.perform("prepare", fields)?.optJSONObject("preview") ?: return@launch
+        if (payment.getBoolean("sweep")) sweepWarning = payment else preview = payment
     } }, enabled = !model.busy && (if (bridgeMode) bridgeDestination.isNotBlank() && bridgeAmount.isNotBlank() else recipients.all { it.first.isNotBlank() && it.second.isNotBlank() }), modifier = Modifier.fillMaxWidth()) { Text(if (bridgeMode) "Review Bridge" else "Review Payment") }
     contactRecipient?.let { index ->
         ModalBottomSheet(onDismissRequest = { contactRecipient = null }) {
@@ -666,6 +668,30 @@ private fun SendScreen(model: WalletModel) {
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+    sweepWarning?.let { payment ->
+        val bridge = payment.optJSONObject("bridge")
+        val destination = bridge?.text("destination") ?: payment.getJSONArray("recipients").getJSONObject(0).text("address")
+        val action = if (bridge == null) "Send" else "Bridge"
+        AlertDialog(
+            onDismissRequest = { sweepWarning = null },
+            title = { Text("Spend your full available balance?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("$action ${payment.text("netSent")} NOCK to")
+                    Text(destination, fontFamily = FontFamily.Monospace)
+                    Text("Network fee  ${payment.text("fee")} NOCK")
+                    Text("Total  ${payment.text("total")} NOCK", fontWeight = FontWeight.Bold)
+                    Text("If you meant to send a smaller amount, cancel and edit it.")
+                }
+            },
+            dismissButton = { TextButton(onClick = { sweepWarning = null }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(onClick = { sweepWarning = null; preview = payment }) {
+                    Text("Review full balance", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        )
     }
     preview?.let { payment ->
         ModalBottomSheet(onDismissRequest = { if (!model.busy) preview = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {

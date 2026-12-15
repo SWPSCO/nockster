@@ -26,6 +26,7 @@ import { walletStore } from '../lib/stores/wallet';
 import { createSignedTransaction, getVaultNickname } from '../lib/utils/vaultBridge';
 import { collectReservedNoteIds, noteNameToId } from '../lib/utils/noteIds';
 import {
+  formatExactNocks,
   parseNocksInput,
   parseNicksInput,
   formatNocksWithSeparator,
@@ -85,13 +86,7 @@ const loaded = walletStore.loadFromStorage();
 
 function amount(nicks: number): string {
   if (!Number.isSafeInteger(nicks) || nicks < 0) throw new Error('Invalid balance');
-  const value = BigInt(nicks);
-  const whole = value / 65536n;
-  const fraction = (((value % 65536n) * 10n ** 16n) / 65536n)
-    .toString()
-    .padStart(16, '0')
-    .replace(/0+$/, '');
-  return `${whole}${fraction ? `.${fraction}` : ''}`;
+  return formatExactNocks(BigInt(nicks));
 }
 
 async function synchronize() {

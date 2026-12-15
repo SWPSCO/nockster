@@ -619,6 +619,7 @@ struct SendView: View {
     @State private var bridgeQuote: BridgeQuote?
     @State private var bridgeQuoteNote: String?
     @State private var privateOutputs = false
+    @State private var sweepWarning: PaymentPreview?
     @State private var preview: PaymentPreview?
     @State private var submitted: String?
     @State private var inNicks = false
@@ -766,6 +767,17 @@ struct SendView: View {
                     HStack { Text(bridgeMode ? "Review Bridge" : "Review Payment"); Spacer(); if model.busy { ProgressView() } else { Image(systemName: "arrow.right") } }
                 }
                 .disabled(model.busy || (bridgeMode ? bridgeDestination.isEmpty || bridgeAmount.isEmpty : recipients.contains { $0.address.isEmpty || $0.amount.isEmpty }))
+                .alert("Spend your full available balance?", isPresented: Binding(
+                    get: { sweepWarning != nil },
+                    set: { if !$0 { sweepWarning = nil } }
+                ), presenting: sweepWarning) { payment in
+                    Button("Cancel", role: .cancel) {}
+                    Button("Review full balance", role: .destructive) { preview = payment }
+                } message: { payment in
+                    let destination = payment.bridge?.destination ?? payment.recipients[0].address
+                    let action = payment.bridge == nil ? "Send" : "Bridge"
+                    Text("\(action) \(payment.netSent) NOCK to\n\(destination)\n\nNetwork fee  \(payment.fee) NOCK\nTotal  \(payment.total) NOCK\n\nIf you meant to send a smaller amount, cancel and edit it.")
+                }
             }
         }
         .keyboardDismissible()
@@ -815,7 +827,12 @@ struct SendView: View {
             let inputs = recipients.map { ["address": $0.address, "amount": $0.amount] }
             fields = ["sweep": paymentSweep, "recipients": inputs, "amountUnit": inNicks ? "nicks" : "nock", "privateOutputs": privateOutputs]
         }
-        if let reply = await model.perform("prepare", fields) { preview = reply.preview }
+        guard let payment = await model.perform("prepare", fields)?.preview else { return }
+        if payment.sweep {
+            sweepWarning = payment
+        } else {
+            preview = payment
+        }
     }
 
     @ViewBuilder private var regularPaymentFields: some View {

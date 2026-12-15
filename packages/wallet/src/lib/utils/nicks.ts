@@ -1,6 +1,16 @@
 // Nicks conversion utilities
 import { NICKS_PER_NOCK, type Nicks } from '../types/nicks.ts';
 
+/** Preserve every nick when displaying an amount for entry or confirmation. */
+export function formatExactNocks(value: Nicks): string {
+  const whole = value / NICKS_PER_NOCK;
+  const fraction = (((value % NICKS_PER_NOCK) * 10n ** 16n) / NICKS_PER_NOCK)
+    .toString()
+    .padStart(16, '0')
+    .replace(/0+$/, '');
+  return `${whole}${fraction ? `.${fraction}` : ''}`;
+}
+
 /**
  * Convert nicks to NOCK for display
  * @param nicks - Amount in nicks (bigint)

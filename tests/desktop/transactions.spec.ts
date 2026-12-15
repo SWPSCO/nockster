@@ -103,6 +103,23 @@ test('Send All spends both notes and editing the amount clears the sweep', async
   const total = page.locator('.summary-value-total');
   await expect(amount).toHaveValue('492.5');
   await expect(total).toContainText('502.75 NOCK');
+  const send = page.getByRole('button', { name: 'Send Transaction', exact: true });
+  const warning = page.getByRole('dialog', { name: 'Spend your full available balance?' });
+  const passwordField = page.getByLabel('Wallet password');
+  await send.click();
+  await expect(warning).toContainText(fixture.recipients[0].address);
+  await expect(warning).toContainText('492.5 NOCK');
+  await expect(warning).toContainText('10.25 NOCK');
+  await expect(warning).toContainText('502.75 NOCK');
+  await expect(passwordField).toHaveCount(0);
+  await expect(warning.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(warning).toHaveCount(0);
+  await expect(passwordField).toHaveCount(0);
+  await send.click();
+  await warning.getByRole('button', { name: 'Review full balance' }).click();
+  await expect(passwordField).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.getByRole('button', { name: 'Toggle private outputs' }).click();
   await expect(page.getByText(/maximum amount changed/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send Transaction', exact: true })).toBeDisabled();
@@ -111,6 +128,9 @@ test('Send All spends both notes and editing the amount clears the sweep', async
   await amount.fill('492.5');
   await expect(total).toContainText('500.00 NOCK');
   await expect(page.getByText(/Send All spends/)).toHaveCount(0);
+  await send.click();
+  await expect(passwordField).toBeVisible();
+  await expect(warning).toHaveCount(0);
 });
 
 test('transaction file import rejects invalid nouns, reviews drafts, signs only on request, and downloads', async ({

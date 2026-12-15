@@ -9,6 +9,7 @@ import {
   lockVault,
   unlockVault,
   composeUnsignedTx,
+  maxSendAmount,
   verifySignedDraft,
   verifyPartialSignedDraft,
   inspectTxJam,
@@ -34,6 +35,37 @@ test('vault import, lock, unlock and export preserve signing keys', () => {
   const after = exportWallet(unlocked.vault, unlocked.vaultKey, 'test').wallet;
   assert.deepEqual(after, before);
   lockVault(unlocked.vault, unlocked.vaultKey);
+});
+
+test('Max includes a private note even when the larger note covers the quoted payment', () => {
+  const { source, note, recipients } = JSON.parse(
+    readFileSync(new URL('./fixtures/nockster-signed.json', import.meta.url), 'utf8')
+  );
+  const height = 200000;
+  const notes = [
+    { ...note, assets: 500 * 65536 },
+    { ...note, lastName: source, assets: 180_224, noteData: {} }
+  ];
+  const address = recipients[0].address;
+  const gift = Number(maxSendAmount(source, notes, address, false, height));
+  assert.equal(gift, 492.5 * 65536);
+  const outputs = [{ address, gift }];
+  const payment = composeUnsignedTx(source, notes, outputs, height);
+  assert.equal(payment.inputNotes.length, 1);
+  assert.equal(payment.feePaid, 7.5 * 65536);
+
+  const sweep = composeUnsignedTx(source, notes, outputs, height, true);
+  assert.equal(sweep.inputNotes.length, 2);
+  assert.equal(sweep.feePaid, 10.25 * 65536);
+  assert.equal(gift + sweep.feePaid, notes[0].assets + notes[1].assets);
+  for (const delta of [-1, 1]) {
+    const changed = [{ ...notes[0], assets: notes[0].assets + delta }, notes[1]];
+    assert.throws(() => composeUnsignedTx(source, changed, outputs, height, true), /maximum amount changed/i);
+  }
+  assert.throws(
+    () => composeUnsignedTx(source, notes, [...outputs, ...outputs], height, true),
+    /one recipient/
+  );
 });
 
 test('Nockster drafts round-trip through the Nockster firmware signing core', () => {

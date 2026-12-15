@@ -16,7 +16,8 @@ type HardwareSigned = HardwarePreview & {
 async function compose(
   walletAddress: string,
   notes: NoteV1[],
-  recipients: Array<{ address: string; amount: number; bridgeEvmAddress?: string }>
+  recipients: Array<{ address: string; amount: number; bridgeEvmAddress?: string }>,
+  sweep = false
 ) {
   await ensureVaultReady();
   const height = await getRPCClientV1().getTipHeight();
@@ -28,7 +29,8 @@ async function compose(
       gift: r.amount,
       bridgeEvmAddress: r.bridgeEvmAddress
     })),
-    height
+    height,
+    sweep
   ) as { base64Tx: string; feePaid: number; inputNotes: string[] };
 }
 
@@ -48,17 +50,19 @@ function bytesToBase64(bytes: Uint8Array): string {
 export async function previewHardwareTransaction(
   walletAddress: string,
   notes: NoteV1[],
-  recipients: Array<{ address: string; amount: number }>
+  recipients: Array<{ address: string; amount: number }>,
+  sweep = false
 ): Promise<HardwarePreview> {
-  return compose(walletAddress, notes, recipients);
+  return compose(walletAddress, notes, recipients, sweep);
 }
 
 export async function signHardwareTransaction(
   walletAddress: string,
   notes: NoteV1[],
-  recipients: Array<{ address: string; amount: number; bridgeEvmAddress?: string }>
+  recipients: Array<{ address: string; amount: number; bridgeEvmAddress?: string }>,
+  sweep = false
 ): Promise<HardwareSigned> {
-  const composed = await compose(walletAddress, notes, recipients);
+  const composed = await compose(walletAddress, notes, recipients, sweep);
 
   return withSigningDevice(walletAddress, cheetahPkhB58, async device => {
     const signedBytes = await device.signDraft(base64ToBytes(composed.base64Tx));

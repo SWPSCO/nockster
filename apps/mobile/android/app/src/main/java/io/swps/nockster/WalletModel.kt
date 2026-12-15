@@ -99,11 +99,11 @@ class WalletModel(private val webView: WebView, val deviceUnlock: DeviceUnlock, 
     // not mark the wallet busy: it runs while the amount is being typed, and a
     // busy wallet disables the fields being typed into. The reply carries
     // "bridgeQuote", or "error" with the reason it cannot be quoted yet.
-    suspend fun quoteBridge(destination: String, amount: String): JSONObject? {
+    suspend fun quoteBridge(destination: String, amount: String, sweep: Boolean): JSONObject? {
         if (!unlocked || privateScreen) return null
         val generation = session
         val reply = try {
-            call("bridgeQuote", JSONObject().put("bridge", JSONObject().put("destination", destination).put("amount", amount)))
+            call("bridgeQuote", JSONObject().put("sweep", sweep).put("bridge", JSONObject().put("destination", destination).put("amount", amount)))
         } catch (failure: Exception) { return null }
         return if (generation == session) reply else null
     }

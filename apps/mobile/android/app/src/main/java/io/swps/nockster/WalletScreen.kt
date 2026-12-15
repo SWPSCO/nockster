@@ -515,20 +515,29 @@ private fun SendScreen(model: WalletModel) {
     var bridgeMode by remember { mutableStateOf(false) }
     var bridgeDestination by remember { mutableStateOf("") }
     var bridgeAmount by remember { mutableStateOf("") }
+    var bridgeSweep by remember { mutableStateOf(false) }
+    var paymentSweep by remember { mutableStateOf(false) }
+    fun clearAmounts() {
+        bridgeAmount = ""
+        bridgeSweep = false
+        paymentSweep = false
+        recipients = listOf("" to "")
+    }
     var bridgeQuote by remember { mutableStateOf<JSONObject?>(null) }
     var bridgeQuoteNote by remember { mutableStateOf<String?>(null) }
     // Keeps the bridge estimate in step with the form: waits for a pause in
     // typing; a change to either field cancels the answer still on its way.
-    LaunchedEffect(bridgeMode, bridgeDestination, bridgeAmount) {
+    LaunchedEffect(bridgeMode, bridgeDestination, bridgeAmount, bridgeSweep) {
         bridgeQuote = null
         bridgeQuoteNote = null
         if (!bridgeMode || bridgeDestination.isBlank() || bridgeAmount.isBlank()) return@LaunchedEffect
         delay(500)
-        val reply = model.quoteBridge(bridgeDestination.trim(), bridgeAmount.trim()) ?: return@LaunchedEffect
+        val reply = model.quoteBridge(bridgeDestination.trim(), bridgeAmount.trim(), bridgeSweep) ?: return@LaunchedEffect
         bridgeQuote = reply.optJSONObject("bridgeQuote")
         bridgeQuoteNote = if (reply.isNull("error")) null else reply.getString("error")
     }
     var privateOutputs by remember { mutableStateOf(false) }
+    var sweepWarning by remember { mutableStateOf<JSONObject?>(null) }
     var preview by remember { mutableStateOf<JSONObject?>(null) }
     var submitted by remember { mutableStateOf<String?>(null) }
     var inNicks by remember { mutableStateOf(false) }
@@ -550,10 +559,10 @@ private fun SendScreen(model: WalletModel) {
     }
     val context = LocalContext.current
     LaunchedEffect(model.pendingRecipients) {
-        if (model.pendingRecipients.isNotEmpty()) { bridgeMode = false; inNicks = false; recipients = model.pendingRecipients; model.pendingRecipients = emptyList(); preview = null }
+        if (model.pendingRecipients.isNotEmpty()) { bridgeMode = false; inNicks = false; paymentSweep = false; recipients = model.pendingRecipients; model.pendingRecipients = emptyList(); preview = null }
     }
     Text("From ${model.active?.text("name") ?: "Wallet"}", style = MaterialTheme.typography.titleMedium)
-    TextButton(onClick = { bridgeDestination = ""; bridgeAmount = ""; recipients = listOf("" to ""); privateOutputs = false; inNicks = false; preview = null; editingRecipient = null; contactRecipient = null }, enabled = !model.busy) { Text("Reset fields") }
+    TextButton(onClick = { bridgeDestination = ""; clearAmounts(); privateOutputs = false; inNicks = false; preview = null; editingRecipient = null; contactRecipient = null }, enabled = !model.busy) { Text("Reset fields") }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = !bridgeMode, onClick = { bridgeMode = false }, enabled = !model.busy, label = { Text("Send NOCK") })
         FilterChip(selected = bridgeMode, onClick = { bridgeMode = true }, enabled = !model.busy, label = { Text("Bridge to Base") })
@@ -561,11 +570,11 @@ private fun SendScreen(model: WalletModel) {
     if (bridgeMode) {
         OutlinedTextField(bridgeDestination, { bridgeDestination = it }, label = { Text("Receiving Base address (0x…)") }, enabled = !model.busy, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false), modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(bridgeAmount, { bridgeAmount = it }, label = { Text("Amount in NOCK") }, enabled = !model.busy, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }), modifier = Modifier.weight(1f))
+            OutlinedTextField(bridgeAmount, { bridgeAmount = it; bridgeSweep = false }, label = { Text("Amount in NOCK") }, enabled = !model.busy, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }), modifier = Modifier.weight(1f))
             // The most the wallet can deposit after the network fee. A bridge deposit's fee differs from a payment's.
             TextButton(onClick = { scope.launch {
                 model.perform("maxAmount", JSONObject().put("bridge", JSONObject().put("destination", bridgeDestination).put("amount", "")))
-                    ?.text("maxAmount")?.takeIf { it.isNotEmpty() }?.let { bridgeAmount = it; preview = null }
+                    ?.text("maxAmount")?.takeIf { it.isNotEmpty() }?.let { bridgeAmount = it; bridgeSweep = true; preview = null }
             } }, enabled = !model.busy && bridgeDestination.isNotBlank()) { Text("Max") }
         }
         UsdSubtitle(composeUsd(bridgeAmount, false, model.snapshot.optDouble("usdPerNock")))
@@ -615,14 +624,14 @@ private fun SendScreen(model: WalletModel) {
             IconButton(onClick = { scanningRecipient = index }, enabled = !model.busy) { Icon(Icons.Default.QrCodeScanner, "Scan QR code") }
             IconButton(onClick = { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Nockchain address", recipient.first.trim())) }, enabled = !model.busy && recipient.first.isNotBlank()) { Icon(Icons.Default.ContentCopy, "Copy address") }
         }
-        if (index == recipients.lastIndex) TextButton(onClick = { recipients = recipients + ("" to "") }, enabled = recipients.size < 16 && !model.busy) { Text("Add Recipient") }
+        if (index == recipients.lastIndex) TextButton(onClick = { paymentSweep = false; recipients = recipients + ("" to "") }, enabled = recipients.size < 16 && !model.busy) { Text("Add Recipient") }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(recipient.second, { value -> recipients = recipients.mapIndexed { i, pair -> if (i == index) pair.first to value else pair } },
+            OutlinedTextField(recipient.second, { value -> paymentSweep = false; recipients = recipients.mapIndexed { i, pair -> if (i == index) pair.first to value else pair } },
                 label = { Text(if (inNicks) "Amount in nicks" else "Amount in NOCK") }, enabled = !model.busy, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = if (inNicks) KeyboardType.Number else KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }), modifier = Modifier.weight(1f))
             // Max spends the whole balance after the network fee, which only has one answer for one recipient.
             if (recipients.size == 1) TextButton(onClick = { scope.launch {
                 model.perform("maxAmount", JSONObject().put("address", recipient.first).put("amountUnit", if (inNicks) "nicks" else "nock").put("privateOutputs", privateOutputs))
-                    ?.text("maxAmount")?.takeIf { it.isNotEmpty() }?.let { amount -> if (recipients.size == 1) { recipients = listOf(recipients[0].first to amount); preview = null } }
+                    ?.text("maxAmount")?.takeIf { it.isNotEmpty() }?.let { amount -> if (recipients.size == 1) { recipients = listOf(recipients[0].first to amount); paymentSweep = true; preview = null } }
             } }, enabled = !model.busy && recipient.first.isNotBlank()) { Text("Max") }
         }
         UsdSubtitle(composeUsd(recipient.second, inNicks, model.snapshot.optDouble("usdPerNock")))
@@ -634,8 +643,9 @@ private fun SendScreen(model: WalletModel) {
         val inputs = JSONArray(recipients.map { JSONObject().put("address", it.first).put("amount", it.second) })
         val fields = if (bridgeMode) JSONObject().put("bridge", JSONObject().put("destination", bridgeDestination).put("amount", bridgeAmount))
             else JSONObject().put("recipients", inputs).put("amountUnit", if (inNicks) "nicks" else "nock").put("privateOutputs", privateOutputs)
-        if (bridgeMode) inNicks = false
-        preview = model.perform("prepare", fields)?.optJSONObject("preview")
+        fields.put("sweep", if (bridgeMode) bridgeSweep else paymentSweep)
+        val payment = model.perform("prepare", fields)?.optJSONObject("preview") ?: return@launch
+        if (payment.getBoolean("sweep")) sweepWarning = payment else preview = payment
     } }, enabled = !model.busy && (if (bridgeMode) bridgeDestination.isNotBlank() && bridgeAmount.isNotBlank() else recipients.all { it.first.isNotBlank() && it.second.isNotBlank() }), modifier = Modifier.fillMaxWidth()) { Text(if (bridgeMode) "Review Bridge" else "Review Payment") }
     contactRecipient?.let { index ->
         ModalBottomSheet(onDismissRequest = { contactRecipient = null }) {
@@ -659,11 +669,39 @@ private fun SendScreen(model: WalletModel) {
             }
         }
     }
+    sweepWarning?.let { payment ->
+        val bridge = payment.optJSONObject("bridge")
+        val destination = bridge?.text("destination") ?: payment.getJSONArray("recipients").getJSONObject(0).text("address")
+        val action = if (bridge == null) "Send" else "Bridge"
+        AlertDialog(
+            onDismissRequest = { sweepWarning = null },
+            title = { Text("Spend your full available balance?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("$action ${payment.text("netSent")} NOCK to")
+                    Text(destination, fontFamily = FontFamily.Monospace)
+                    Text("Network fee  ${payment.text("fee")} NOCK")
+                    Text("Total  ${payment.text("total")} NOCK", fontWeight = FontWeight.Bold)
+                    Text("If you meant to send a smaller amount, cancel and edit it.")
+                }
+            },
+            dismissButton = { TextButton(onClick = { sweepWarning = null }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(onClick = { sweepWarning = null; preview = payment }) {
+                    Text("Review full balance", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        )
+    }
     preview?.let { payment ->
         ModalBottomSheet(onDismissRequest = { if (!model.busy) preview = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 val bridge = payment.optJSONObject("bridge")
+                val showNicks = bridge == null && inNicks
                 Text(if (bridge != null) "Review Bridge" else "Review Payment", style = MaterialTheme.typography.headlineMedium)
+                if (payment.optBoolean("sweep")) {
+                    Text("Max spends your full available balance, including the network fee.", fontWeight = FontWeight.Bold)
+                }
                 if (bridge != null) {
                     Text("Receive on Base")
                     SelectionContainer { Text(bridge.text("destination"), fontFamily = FontFamily.Monospace) }
@@ -675,21 +713,21 @@ private fun SendScreen(model: WalletModel) {
                         Text(it.text("alias"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     }
                     Text(recipient.text("address"))
-                    Text("${recipient.text(if (inNicks) "amountNicks" else "amount")} ${if (inNicks) "NICKS" else "NOCK"}")
+                    Text("${recipient.text(if (showNicks) "amountNicks" else "amount")} ${if (showNicks) "NICKS" else "NOCK"}")
                     UsdSubtitle(recipient.text("amountUsd"))
                 }
                 HorizontalDivider()
-                Text("Net sent: ${payment.text(if (inNicks) "netSentNicks" else "netSent")} ${if (inNicks) "NICKS" else "NOCK"}")
+                Text("Net sent: ${payment.text(if (showNicks) "netSentNicks" else "netSent")} ${if (showNicks) "NICKS" else "NOCK"}")
                 UsdSubtitle(payment.text("netSentUsd"))
-                Text("Network fee: ${payment.text(if (inNicks) "feeNicks" else "fee")} ${if (inNicks) "NICKS" else "NOCK"}")
+                Text("Network fee: ${payment.text(if (showNicks) "feeNicks" else "fee")} ${if (showNicks) "NICKS" else "NOCK"}")
                 UsdSubtitle(payment.text("feeUsd"))
-                Text("Total: ${payment.text(if (inNicks) "totalNicks" else "total")} ${if (inNicks) "NICKS" else "NOCK"}", style = MaterialTheme.typography.titleLarge)
+                Text("Total: ${payment.text(if (showNicks) "totalNicks" else "total")} ${if (showNicks) "NICKS" else "NOCK"}", style = MaterialTheme.typography.titleLarge)
                 UsdSubtitle(payment.text("totalUsd"))
                 Text("Private outputs: ${if (payment.optBoolean("privateOutputs")) "On" else "Off"}")
                 Text("This sends funds on Nockchain mainnet. Check every address and amount.")
                 PaymentAuthentication(model) { password -> scope.launch {
                     val reply = model.confirmSubmission("send", JSONObject().put("previewId", payment.text("id")), password)
-                    reply?.text("txId")?.let { preview = null; submitted = it; bridgeAmount = ""; recipients = listOf("" to "") }
+                    reply?.text("txId")?.let { preview = null; submitted = it; clearAmounts() }
                 } }
                 Spacer(Modifier.height(24.dp))
             }

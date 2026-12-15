@@ -52,6 +52,12 @@ export type TxRecipient = {
   bridgeEvmAddress?: string;
 };
 
+export type TransactionOptions = {
+  privateOutputs?: boolean;
+  chainHeight?: number;
+  sweep?: boolean;
+};
+
 export type TransactionResult = {
   base64Tx: string;
   feePaid: number;

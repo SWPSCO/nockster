@@ -162,6 +162,7 @@ export type VaultMessage =
       notes: unknown[];
       recipients: unknown[];
       privateOutputs: boolean;
+      sweep: boolean;
       chainHeight?: number;
     }
   | { type: 'vault:inspectTxJam'; base64Jam: string }
@@ -521,7 +522,8 @@ async function processVaultMessage(
           message.notes as Parameters<typeof wasmCreateAndSignTxWithOptions>[3],
           message.recipients as Parameters<typeof wasmCreateAndSignTxWithOptions>[4],
           message.privateOutputs,
-          message.chainHeight
+          message.chainHeight,
+          message.sweep
         );
         if (!isTransactionResult(response)) {
           return { success: false, error: 'Invalid createAndSignTxWithOptions response from WASM' };

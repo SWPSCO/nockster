@@ -26,6 +26,7 @@ import { walletStore } from '../lib/stores/wallet';
 import { createSignedTransaction, getVaultNickname } from '../lib/utils/vaultBridge';
 import { collectReservedNoteIds, noteNameToId } from '../lib/utils/noteIds';
 import {
+  formatExactNocks,
   parseNocksInput,
   parseNicksInput,
   formatNocksWithSeparator,
@@ -58,6 +59,7 @@ type Request = {
   bridge?: { destination: string; amount: string };
   amountUnit?: 'nock' | 'nicks';
   privateOutputs?: boolean;
+  sweep?: boolean;
   previewId?: string;
   txId?: string;
 };
@@ -84,13 +86,7 @@ const loaded = walletStore.loadFromStorage();
 
 function amount(nicks: number): string {
   if (!Number.isSafeInteger(nicks) || nicks < 0) throw new Error('Invalid balance');
-  const value = BigInt(nicks);
-  const whole = value / 65536n;
-  const fraction = (((value % 65536n) * 10n ** 16n) / 65536n)
-    .toString()
-    .padStart(16, '0')
-    .replace(/0+$/, '');
-  return `${whole}${fraction ? `.${fraction}` : ''}`;
+  return formatExactNocks(BigInt(nicks));
 }
 
 async function synchronize() {
@@ -548,7 +544,8 @@ async function perform(
         current.addresses[0],
         notes,
         [{ address: BRIDGE_LOCK_ROOT, gift: quote.amount, bridgeEvmAddress: quote.destination }],
-        await getRPCClientV1().getTipHeight()
+        await getRPCClientV1().getTipHeight(),
+        request.sweep === true
       ) as { feePaid: number };
       const price = get(nockPrice);
       result.bridgeQuote = {
@@ -609,7 +606,7 @@ async function perform(
           bridgeEvmAddress: recipient.bridgeEvmAddress
         })),
         current.addresses[0],
-        { privateOutputs: Boolean(request.privateOutputs) }
+        { privateOutputs: Boolean(request.privateOutputs), sweep: request.sweep === true }
       );
       if (
         !signed.success ||
@@ -670,6 +667,7 @@ async function perform(
         total: amount(
           recipients.reduce((sum, recipient) => sum + recipient.amount, signed.feePaid)
         ),
+        sweep: request.sweep === true,
         privateOutputs: prepared.privateOutputs
       };
       break;

@@ -22,6 +22,7 @@ import {
   type WalletSummaryPayload,
   type WalletPayload
 } from '../../vaultApi';
+import type { TransactionOptions } from '../../vault/types';
 import type { Wallet } from '../types/wallet';
 import type { WalletCandidate } from '../services/vanity';
 
@@ -263,7 +264,7 @@ export async function createSignedTransaction(
   notes: Array<Record<string, unknown>>,
   recipients: Array<{ address: string; gift: number; bridgeEvmAddress?: string }>,
   walletAddress: string,
-  options: { privateOutputs?: boolean; chainHeight?: number } = {}
+  options: TransactionOptions = {}
 ): Promise<SignedTransactionResult> {
   // Import dynamically to avoid circular dependency issues
   const { createAndSignTxWithOptions } = await import('../../vaultApi');

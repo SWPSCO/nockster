@@ -707,7 +707,7 @@ function createWalletStore() {
       recipients: Array<{ address: string; amount: number; bridgeEvmAddress?: string }>,
       _feeLevel: string = 'standard',
       prebuiltTx?: { signedTx: string; feePaid: number; txId: string; inputNotes?: string[] },
-      options: { privateOutputs?: boolean; expectedNetworkFee?: number } = {}
+      options: { privateOutputs?: boolean; sweep?: boolean; expectedNetworkFee?: number } = {}
     ): Promise<{ signedTx: string; feePaid: number; txId: string }> => {
       const state = get(walletStore);
       const wallet = state.activeWallet;
@@ -768,7 +768,8 @@ function createWalletStore() {
           const hardwareResult = await signHardwareTransaction(
             walletAddress,
             availableNotes as NoteV1[],
-            recipients
+            recipients,
+            options.sweep
           );
           result = {
             success: true,
@@ -841,7 +842,7 @@ function createWalletStore() {
           throw new Error('Signed transaction metadata is incomplete');
         const feePaid = result.feePaid || 0;
         if (options.expectedNetworkFee !== undefined && feePaid !== options.expectedNetworkFee)
-          throw new Error('Network fee changed; review the bridge again');
+          throw new Error('Network fee changed. Review the transaction again.');
         await verifyBridgeTransaction(result.signedTx, walletAddress, recipients, feePaid);
 
         // Add pending transaction to wallet for optimistic UI update

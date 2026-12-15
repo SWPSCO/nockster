@@ -92,6 +92,7 @@ struct PaymentRecipient: Codable, Hashable {
 }
 
 struct PaymentPreview: Codable, Identifiable {
+    let sweep: Bool
     let bridge: BridgeSummary?
     let netSent: String
     let netSentNicks: String
@@ -274,10 +275,10 @@ final class WalletModel: ObservableObject {
     /// does not mark the wallet busy: it runs while the amount is being typed,
     /// and a busy wallet disables the fields being typed into. A reason the
     /// deposit cannot be quoted yet comes back as `note`.
-    func quoteBridge(destination: String, amount: String) async -> (quote: BridgeQuote?, note: String?) {
+    func quoteBridge(destination: String, amount: String, sweep: Bool) async -> (quote: BridgeQuote?, note: String?) {
         guard snapshot.unlocked, !privateScreen else { return (nil, nil) }
         let requestEpoch = epoch
-        guard let reply = try? await call("bridgeQuote", ["bridge": ["destination": destination, "amount": amount]]),
+        guard let reply = try? await call("bridgeQuote", ["sweep": sweep, "bridge": ["destination": destination, "amount": amount]]),
               requestEpoch == epoch else { return (nil, nil) }
         return (reply.bridgeQuote, reply.error)
     }

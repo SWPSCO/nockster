@@ -1,6 +1,7 @@
 // Public vault API for extension, mobile, and desktop clients.
 import type { NoteV1 } from './lib/utils/rpc';
 import type {
+  TransactionOptions,
   TxRecipient,
   TransactionResult,
   JamInspectResult,
@@ -192,7 +193,7 @@ export async function createAndSignTxWithOptions(
   nickname: string,
   notes: NoteV1[],
   recipients: TxRecipient[],
-  options: { privateOutputs?: boolean; chainHeight?: number } = {}
+  options: TransactionOptions = {}
 ): Promise<TransactionResult> {
   if (typeof nickname !== 'string' || !nickname) {
     throw new Error('nickname missing');
@@ -209,6 +210,7 @@ export async function createAndSignTxWithOptions(
     notes,
     recipients,
     privateOutputs: Boolean(options.privateOutputs),
+    sweep: options.sweep === true,
     chainHeight: options.chainHeight
   });
 }

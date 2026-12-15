@@ -176,7 +176,8 @@ export function createAndSignTxWithOptions(
   notes: NoteV1[],
   recipients: TxRecipient[],
   privateOutputs: boolean,
-  chainHeight?: number
+  chainHeight?: number,
+  sweep = false
 ): unknown {
   return wasmCreateAndSignTxWithOptions(
     vault,
@@ -185,7 +186,8 @@ export function createAndSignTxWithOptions(
     notes,
     recipients,
     privateOutputs,
-    chainHeight
+    chainHeight,
+    sweep
   );
 }
 

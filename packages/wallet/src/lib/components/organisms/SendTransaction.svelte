@@ -37,6 +37,7 @@
   type Recipient = {
     address: string;
     amount: string;
+    sweep?: boolean;
   };
 
   let recipients: Recipient[] = [{ address: '', amount: '' }];
@@ -160,6 +161,7 @@
   }
 
   function addRecipient() {
+    recipients[0].sweep = false;
     recipients = [...recipients, { address: '', amount: '' }];
   }
 
@@ -181,6 +183,7 @@
     const walletId = $activeWallet.id;
     const address = recipients[0].address.trim();
     const source = $activeWallet.addresses[0];
+    const previousAmount = recipients[0].amount;
     try {
       const { ensureVaultReady } = await import('../../../vault/wasm');
       const { maxSendAmount } = await import('../../../pkg/nockster_core.js');
@@ -191,6 +194,7 @@
       if (
         $activeWallet?.id !== walletId ||
         recipients.length !== 1 ||
+        recipients[0].amount !== previousAmount ||
         recipients[0].address.trim() !== address
       )
         return;
@@ -199,6 +203,7 @@
         .toString()
         .padStart(16, '0')
         .replace(/0+$/, '');
+      recipients[0].sweep = true;
       recipients[0].amount = `${whole}${fractional ? '.' + fractional : ''}`;
       recipients = [...recipients];
       error = null;
@@ -254,6 +259,7 @@
 
   function handleAmountInput(e: Event, index: number) {
     const input = e.target as HTMLInputElement;
+    recipients[index].sweep = false;
     const value = input.value.replace(/,/g, '');
     if (!isNaN(parseFloat(value)) || value === '') {
       recipients[index].amount = value;
@@ -262,6 +268,7 @@
   }
 
   let previewGeneration = 0;
+  $: sweep = !bridgeMode && recipients.length === 1 && recipients[0].sweep === true;
   $: canPreviewFee = bridgeMode
     ? bridgeValid
     : recipients.length > 0 &&
@@ -270,6 +277,7 @@
   // Preview transaction to calculate dynamic fee
   async function previewTransactionFee() {
     const generation = previewGeneration;
+    const previewSweep = sweep;
     const previewPrivateOutputs = bridgeMode ? false : privateOutputs;
     const previewBridge = bridgeMode ? bridgeQuote : null;
     previewExpires = 0;
@@ -316,7 +324,8 @@
             address: r.address.trim(),
             amount: Number(parseNocksInput(r.amount) || 0n),
             bridgeEvmAddress: previewBridge?.destination
-          }))
+          })),
+          previewSweep
         );
         if (generation !== previewGeneration) return;
         calculatedFee = BigInt(hardwarePreview.feePaid);
@@ -344,7 +353,7 @@
         vaultNotes,
         vaultRecipients,
         walletAddress,
-        { privateOutputs: previewPrivateOutputs }
+        { privateOutputs: previewPrivateOutputs, sweep: previewSweep }
       );
 
       if (generation !== previewGeneration) return;
@@ -369,6 +378,7 @@
           cachedRecipientsKey = JSON.stringify({
             recipients: vaultRecipients,
             privateOutputs: previewPrivateOutputs,
+            sweep: previewSweep,
             walletId: wallet.id,
             notes: vaultNotes,
             reservedNotesKey
@@ -463,6 +473,7 @@
       const currentRecipientsKey = JSON.stringify({
         recipients: recipientsData.map(r => ({ address: r.address, gift: r.amount })),
         privateOutputs,
+        sweep,
         walletId: $activeWallet?.id,
         notes: availableNotes,
         reservedNotesKey: reservedNoteIds.size > 0 ? Array.from(reservedNoteIds).sort() : []
@@ -477,7 +488,7 @@
         recipientsData,
         'standard',
         canUseCachedTx ? (cachedTransaction ?? undefined) : undefined,
-        { privateOutputs }
+        { privateOutputs, sweep, expectedNetworkFee: sweep && calculatedFee !== null ? Number(calculatedFee) : undefined }
       );
 
       // Clear cache after successful send
@@ -502,7 +513,7 @@
       const bridgeRecipient = { address: BRIDGE_LOCK_ROOT, amount: quote.amount, bridgeEvmAddress: quote.destination };
       const currentKey = JSON.stringify({
         recipients: [{ address: BRIDGE_LOCK_ROOT, gift: quote.amount, bridgeEvmAddress: quote.destination }],
-        privateOutputs: false, walletId: $activeWallet?.id, notes: availableNotes,
+        privateOutputs: false, sweep: false, walletId: $activeWallet?.id, notes: availableNotes,
         reservedNotesKey: reservedNoteIds.size > 0 ? Array.from(reservedNoteIds).sort() : []
       });
       if (calculatedFee === null || previewExpires < Date.now() || (!isHardwareWallet && (!cachedTransaction || currentKey !== cachedRecipientsKey))) {
@@ -784,6 +795,10 @@
 
       <div class="summary-card">
         <div class="summary-section-label">Transaction Summary</div>
+        {#if sweep}
+          <strong>Send All spends your full available balance, including the network fee.</strong>
+          {#if feeError}<div class="error-message">{feeError}</div>{/if}
+        {/if}
 
         {#each desktopLayout ? recipients : recipients.filter(r => r.amount && parseFloat(r.amount) > 0) as recipient, index}
           <div class="summary-row recipient-summary">
@@ -881,7 +896,7 @@
         class="btn-primary"
         onclick={() => { confirmingPayment = true; }}
         disabled={recipients.filter(r => r.address.trim() && (parseNocksInput(r.amount) ?? 0n) > 0n)
-          .length === 0 || isSending}
+          .length === 0 || isSending || (sweep && (calculatedFee === null || isCalculatingFee || Boolean(feeError)))}
       >
         {isSending ? 'Sending...' : 'Send Transaction'}
       </button>

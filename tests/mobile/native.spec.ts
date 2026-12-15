@@ -641,12 +641,16 @@ test('Max is the amount that spends the whole balance, for a payment and for a b
   const destination = '0x1234567890abcdef1234567890abcdef12345678';
   const recipient = fixture.recipients[0].address;
   const balance = 150_003 * 65536;
-  const notes = [fixture.note.lastName, fixture.source, recipient].map(lastName => ({ ...fixture.note, lastName, assets: 50_001 * 65536 }));
+  // The larger note can fund the quoted amount by itself. Max must also spend the small note.
+  const notes = [
+    { ...fixture.note, assets: balance - 180_224 },
+    { ...fixture.note, lastName: fixture.source, assets: 180_224, noteData: {} }
+  ];
   await mockAccounts(page);
   await page.route('https://nockblocks.com/rpc**', async route => {
     const body = route.request().postDataJSON();
     const result = body.method === 'getNotesByAddress' ? notes
-      : body.method === 'getTip' ? { height: 100000 }
+      : body.method === 'getTip' ? { height: 200000 }
       : body.method === 'getBalance' ? { balance }
       : body.method === 'getTransactionsByAddress' ? { transactions: [] }
       : body.method === 'getAddressBook' ? { entries: [] } : [];
@@ -660,12 +664,31 @@ test('Max is the amount that spends the whole balance, for a payment and for a b
   expect((await request(page, 'maxAmount', {})).error).toContain('recipient address');
   const payment = await request(page, 'maxAmount', { address: recipient, amountUnit: 'nicks' });
   expect(payment.error).toBeUndefined();
-  const paid = await request(page, 'prepare', { amountUnit: 'nicks', recipients: [{ address: recipient, amount: payment.maxAmount }] });
+  const fields = { amountUnit: 'nicks', recipients: [{ address: recipient, amount: payment.maxAmount }] };
+  const manual = await request(page, 'prepare', fields);
+  expect(manual.preview.sweep).toBe(false);
+  expect(nicks(manual.preview.totalNicks)).toBe(notes[0].assets);
+  const paid = await request(page, 'prepare', { ...fields, sweep: true });
+  expect(paid.preview.sweep).toBe(true);
   expect(paid.error).toBeUndefined();
   expect(nicks(paid.preview.netSentNicks)).toBe(Number(payment.maxAmount));
   expect(nicks(paid.preview.totalNicks)).toBe(balance);
-  // One nick more cannot be paid for.
-  expect((await request(page, 'prepare', { amountUnit: 'nicks', recipients: [{ address: recipient, amount: String(Number(payment.maxAmount) + 1) }] })).error).toBeTruthy();
+  // Changing privacy changes the fee. A fresh Max must be reviewed.
+  const stale = await request(page, 'prepare', { ...fields, sweep: true, privateOutputs: true });
+  expect(stale.error).toMatch(/maximum amount changed/i);
+  expect(stale.preview).toBeUndefined();
+  const hidden = await request(page, 'maxAmount', { address: recipient, privateOutputs: true });
+  const privatePayment = await request(page, 'prepare', {
+    sweep: true,
+    privateOutputs: true,
+    recipients: [{ address: recipient, amount: hidden.maxAmount }]
+  });
+  expect(privatePayment.error).toBeUndefined();
+  expect(nicks(privatePayment.preview.totalNicks)).toBe(balance);
+  expect(privatePayment.preview.netSent).toBe(hidden.maxAmount);
+  expect(privatePayment.preview.privateOutputs).toBe(true);
+
+  expect((await request(page, 'prepare', { sweep: true, amountUnit: 'nicks', recipients: [{ address: recipient, amount: String(Number(payment.maxAmount) + 1) }] })).error).toMatch(/maximum amount changed/i);
   // The same amount in NOCK is what the amount field shows.
   const inNock = await request(page, 'maxAmount', { address: recipient });
   expect((await request(page, 'convertAmounts', { amountUnit: 'nock', recipients: [{ amount: inNock.maxAmount }] })).amounts).toEqual([payment.maxAmount]);
@@ -675,8 +698,11 @@ test('Max is the amount that spends the whole balance, for a payment and for a b
   expect((await request(page, 'maxAmount', { bridge: { destination, amount: '' }, privateOutputs: true })).error).toContain('public');
   const deposit = await request(page, 'maxAmount', { bridge: { destination, amount: '' } });
   expect(deposit.error).toBeUndefined();
-  const bridged = await request(page, 'prepare', { bridge: { destination, amount: deposit.maxAmount } });
+  const maxDeposit = { sweep: true, bridge: { destination, amount: deposit.maxAmount } };
+  const quote = await request(page, 'bridgeQuote', maxDeposit);
+  const bridged = await request(page, 'prepare', maxDeposit);
   expect(bridged.error).toBeUndefined();
+  expect(quote.bridgeQuote.networkFee).toBe(bridged.preview.fee);
   expect(bridged.preview.bridge.amount).toBe(deposit.maxAmount);
   expect(nicks(bridged.preview.totalNicks)).toBe(balance);
 });

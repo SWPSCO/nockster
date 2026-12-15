@@ -25,6 +25,7 @@ import {
 } from './vaultController';
 import type { NoteV1 } from './lib/utils/rpc';
 import type {
+  TransactionOptions,
   TxRecipient,
   TransactionResult,
   JamInspectResult,
@@ -227,7 +228,7 @@ export async function createAndSignTxWithOptions(
   nickname: string,
   notes: NoteV1[],
   recipients: TxRecipient[],
-  options: { privateOutputs?: boolean; chainHeight?: number } = {}
+  options: TransactionOptions = {}
 ): Promise<ApiResponse<TransactionResult>> {
   try {
     const data = await controllerCreateAndSignTxWithOptions(nickname, notes, recipients, options);

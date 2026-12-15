@@ -61,19 +61,11 @@ pub struct BuiltTransaction {
     pub input_notes: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct BuildTxOptions {
+    pub sweep: bool,
     pub private_outputs: bool,
     pub chain_height: Option<u64>,
-}
-
-impl Default for BuildTxOptions {
-    fn default() -> Self {
-        Self {
-            private_outputs: false,
-            chain_height: None,
-        }
-    }
 }
 
 pub fn build_transaction_from_api(
@@ -118,12 +110,14 @@ pub(crate) fn build_unsigned_from_api(
     notes: Vec<NoteV1Object>,
     recipients: Vec<TransactionRecipient>,
     chain_height: Option<u64>,
+    sweep: bool,
 ) -> Result<BuiltTransaction, String> {
     let (spends, _, fee) = plan_transaction(
         source,
         notes,
         recipients,
         BuildTxOptions {
+            sweep,
             private_outputs: false,
             chain_height,
         },
@@ -161,8 +155,8 @@ pub(crate) fn max_bridge_deposit(
         notes,
         destination,
         BuildTxOptions {
-            private_outputs: false,
             chain_height,
+            ..Default::default()
         },
     )
 }
@@ -181,16 +175,25 @@ fn max_output(
             _ => unreachable!(),
         })
         .collect();
-    let result = crate::planner::plan(
-        &notes,
+    let result = plan_sweep(source, &notes, destination, options)?;
+    Ok(result.selected_total - result.final_fee)
+}
+
+fn plan_sweep(
+    source: &Hash,
+    notes: &[NNoteV1],
+    destination: crate::planner::PlannedOutput,
+    options: BuildTxOptions,
+) -> Result<tx_types::planner::PlanResult, String> {
+    crate::planner::plan(
+        notes,
         &[],
         source,
         options.private_outputs,
         options.chain_height,
         tx_types::planner::FeePolicy::Minimum,
         tx_types::planner::PlanningMode::Sweep { destination },
-    )?;
-    Ok(result.selected_total - result.final_fee)
+    )
 }
 
 fn plan_transaction(
@@ -223,15 +226,30 @@ fn plan_transaction(
             output.note_data.map.del(&"lock".into());
         }
     }
-    let result = crate::planner::plan(
-        &notes,
-        &outputs,
-        source,
-        options.private_outputs,
-        options.chain_height,
-        tx_types::planner::FeePolicy::Minimum,
-        tx_types::planner::PlanningMode::Standard,
-    )?;
+    // A fixed payment can fit on fewer inputs than the sweep that priced Max.
+    // Replan with all eligible notes, but never change the displayed amount.
+    let result = if options.sweep {
+        if outputs.len() != 1 {
+            return Err("Max requires exactly one recipient".into());
+        }
+        let destination = outputs.remove(0);
+        let amount = destination.amount;
+        let result = plan_sweep(source, &notes, destination, options)?;
+        if result.selected_total - result.final_fee != amount {
+            return Err("The maximum amount changed. Recalculate it or enter an amount.".into());
+        }
+        result
+    } else {
+        crate::planner::plan(
+            &notes,
+            &outputs,
+            source,
+            options.private_outputs,
+            options.chain_height,
+            tx_types::planner::FeePolicy::Minimum,
+            tx_types::planner::PlanningMode::Standard,
+        )?
+    };
     Ok((result.spends, prepared, result.final_fee))
 }
 
@@ -723,8 +741,8 @@ mod tests {
                     vec![api_note.clone()],
                     recipients,
                     BuildTxOptions {
-                        private_outputs: false,
                         chain_height: Some(153880),
+                        ..Default::default()
                     },
                 )
                 .unwrap();
@@ -786,7 +804,7 @@ mod tests {
             BuildTxOptions::default(),
         )
         .unwrap();
-        let built = build_transaction_from_api(
+        let built = build_transaction_from_api_with_options(
             &wallet,
             notes.clone(),
             vec![TransactionRecipient {
@@ -794,6 +812,10 @@ mod tests {
                 gift: amount,
                 bridge_evm_address: None,
             }],
+            BuildTxOptions {
+                sweep: true,
+                ..Default::default()
+            },
         )
         .unwrap();
         assert_eq!(amount + built.fee_paid, notes[0].assets as u64);
@@ -809,7 +831,7 @@ mod tests {
         let source = wallet.public_key_hash().unwrap();
         let evm = "0x1234567890abcdef1234567890abcdef12345678";
         let amount = max_bridge_deposit(&source, notes.clone(), evm, None).unwrap();
-        let built = build_transaction_from_api(
+        let built = build_transaction_from_api_with_options(
             &wallet,
             notes.clone(),
             vec![TransactionRecipient {
@@ -817,6 +839,10 @@ mod tests {
                 gift: amount,
                 bridge_evm_address: Some(evm.into()),
             }],
+            BuildTxOptions {
+                sweep: true,
+                ..Default::default()
+            },
         )
         .unwrap();
         // Everything the wallet holds is either deposited or paid as the fee.
@@ -845,9 +871,14 @@ mod tests {
     fn hardware_draft_requires_valid_signatures_and_unchanged_payments() {
         let wallet = Wallet::from_seedphrase(TEST_SEED.into()).unwrap();
         let source = wallet.public_key_hash().unwrap();
-        let draft =
-            build_unsigned_from_api(&source, vec![sample_note()], sample_recipients(), None)
-                .unwrap();
+        let draft = build_unsigned_from_api(
+            &source,
+            vec![sample_note()],
+            sample_recipients(),
+            None,
+            false,
+        )
+        .unwrap();
         let signed = crate::tx_jam::sign_tx_jam(&wallet, &draft.base64_tx).unwrap();
         crate::tx_jam::verify_signed_draft(&draft.base64_tx, &signed.base64_tx).unwrap();
         assert!(crate::tx_jam::verify_signed_draft(&draft.base64_tx, &draft.base64_tx).is_err());
@@ -1035,7 +1066,7 @@ mod tests {
             recipients(address, BRIDGE_MINIMUM_NICKS),
             BuildTxOptions {
                 private_outputs: true,
-                chain_height: None
+                ..Default::default()
             }
         )
         .is_err());

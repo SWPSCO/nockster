@@ -85,6 +85,34 @@ test('desktop payment scrolls at the window edge and keeps idle, loading, and qu
   await page.screenshot({ path: 'test-results/desktop-payment-layout.png', fullPage: true });
 });
 
+test('Send All spends both notes and editing the amount clears the sweep', async ({ page }) => {
+  await openWallet(page, [
+    { ...fixture.note, assets: 500 * 65536 },
+    { ...fixture.note, lastName: fixture.source, assets: 180_224, noteData: {} }
+  ]);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Send', exact: true }).click();
+  await page.route('https://nockblocks.com/rpc{,/v1}', async route => {
+    const { method, id } = route.request().postDataJSON();
+    if (method === 'getTip')
+      return route.fulfill({ json: { jsonrpc: '2.0', id, result: { height: 200000 } } });
+    await route.fallback();
+  });
+  await page.getByLabel('Address', { exact: true }).fill(fixture.recipients[0].address);
+  await page.getByRole('button', { name: 'Send All' }).click();
+  const amount = page.getByLabel('Amount', { exact: true });
+  const total = page.locator('.summary-value-total');
+  await expect(amount).toHaveValue('492.5');
+  await expect(total).toContainText('502.75 NOCK');
+  await page.getByRole('button', { name: 'Toggle private outputs' }).click();
+  await expect(page.getByText(/maximum amount changed/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send Transaction', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Toggle private outputs' }).click();
+  await amount.fill('492');
+  await amount.fill('492.5');
+  await expect(total).toContainText('500.00 NOCK');
+  await expect(page.getByText(/Send All spends/)).toHaveCount(0);
+});
+
 test('transaction file import rejects invalid nouns, reviews drafts, signs only on request, and downloads', async ({
   page
 }) => {

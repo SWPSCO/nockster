@@ -58,6 +58,7 @@ type Request = {
   bridge?: { destination: string; amount: string };
   amountUnit?: 'nock' | 'nicks';
   privateOutputs?: boolean;
+  sweep?: boolean;
   previewId?: string;
   txId?: string;
 };
@@ -548,7 +549,8 @@ async function perform(
         current.addresses[0],
         notes,
         [{ address: BRIDGE_LOCK_ROOT, gift: quote.amount, bridgeEvmAddress: quote.destination }],
-        await getRPCClientV1().getTipHeight()
+        await getRPCClientV1().getTipHeight(),
+        request.sweep === true
       ) as { feePaid: number };
       const price = get(nockPrice);
       result.bridgeQuote = {
@@ -609,7 +611,7 @@ async function perform(
           bridgeEvmAddress: recipient.bridgeEvmAddress
         })),
         current.addresses[0],
-        { privateOutputs: Boolean(request.privateOutputs) }
+        { privateOutputs: Boolean(request.privateOutputs), sweep: request.sweep === true }
       );
       if (
         !signed.success ||
@@ -670,6 +672,7 @@ async function perform(
         total: amount(
           recipients.reduce((sum, recipient) => sum + recipient.amount, signed.feePaid)
         ),
+        sweep: request.sweep === true,
         privateOutputs: prepared.privateOutputs
       };
       break;

@@ -614,6 +614,8 @@ struct SendView: View {
     @State private var bridgeMode = false
     @State private var bridgeDestination = ""
     @State private var bridgeAmount = ""
+    @State private var bridgeSweep = false
+    @State private var paymentSweep = false
     @State private var bridgeQuote: BridgeQuote?
     @State private var bridgeQuoteNote: String?
     @State private var privateOutputs = false
@@ -628,6 +630,20 @@ struct SendView: View {
     private var filteredContacts: [AddressAlias] {
         let filter = contactFilter.trimmingCharacters(in: .whitespacesAndNewlines)
         return model.snapshot.contacts.filter { filter.isEmpty || $0.alias.localizedCaseInsensitiveContains(filter) || $0.address.localizedCaseInsensitiveContains(filter) }
+    }
+
+    private func clearAmounts() {
+        bridgeAmount = ""
+        bridgeSweep = false
+        paymentSweep = false
+        recipients = [PaymentRecipient(address: "", amount: "")]
+    }
+
+    private func editableAmount(_ amount: Binding<String>, sweep: Binding<Bool>) -> Binding<String> {
+        Binding(get: { amount.wrappedValue }, set: { value in
+            amount.wrappedValue = value
+            sweep.wrappedValue = false
+        })
     }
 
     private func changeUnit(_ nicks: Bool) {
@@ -646,7 +662,7 @@ struct SendView: View {
         composeForm
         .navigationTitle("Send")
         .toolbar { ToolbarItem(placement: .topBarTrailing) {
-            Button("Reset") { bridgeDestination = ""; bridgeAmount = ""; recipients = [PaymentRecipient(address: "", amount: "")]; privateOutputs = false; inNicks = false; preview = nil; editingRecipient = nil }.disabled(model.busy)
+            Button("Reset") { bridgeDestination = ""; clearAmounts(); privateOutputs = false; inNicks = false; preview = nil; editingRecipient = nil }.disabled(model.busy)
         } }
         .sheet(isPresented: Binding(get: { scanningRecipient != nil }, set: { if !$0 { scanningRecipient = nil } })) {
             NavigationStack {
@@ -710,7 +726,7 @@ struct SendView: View {
                         .font(.system(.body, design: .monospaced))
                         .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(model.busy)
                     HStack {
-                        TextField("Amount in NOCK", text: $bridgeAmount).keyboardType(.decimalPad).disabled(model.busy)
+                        TextField("Amount in NOCK", text: editableAmount($bridgeAmount, sweep: $bridgeSweep)).keyboardType(.decimalPad).disabled(model.busy)
                         Button("Max") { Task { await fillMaxBridgeAmount() } }
                             .buttonStyle(.borderless).disabled(model.busy || bridgeDestination.isEmpty)
                             .accessibilityLabel("Use the maximum amount")
@@ -739,7 +755,7 @@ struct SendView: View {
                 } header: { Text("Estimated cost") } footer: {
                     if bridgeQuote != nil { Text("The protocol fee comes out of the payout on Base. You confirm these amounts again at review, before anything is sent.") }
                 }
-                .task(id: [bridgeDestination, bridgeAmount]) { await refreshBridgeQuote() }
+                .task(id: [bridgeDestination, bridgeAmount, String(bridgeSweep)]) { await refreshBridgeQuote() }
             } else {
                 regularPaymentFields
             }
@@ -762,6 +778,7 @@ struct SendView: View {
         let fields: [String: Any] = ["address": recipients[0].address, "amountUnit": inNicks ? "nicks" : "nock", "privateOutputs": privateOutputs]
         if let amount = await model.perform("maxAmount", fields)?.maxAmount, recipients.count == 1 {
             recipients[0].amount = amount
+            paymentSweep = true
             preview = nil
         }
     }
@@ -770,6 +787,7 @@ struct SendView: View {
     private func fillMaxBridgeAmount() async {
         if let amount = await model.perform("maxAmount", ["bridge": ["destination": bridgeDestination, "amount": ""]])?.maxAmount {
             bridgeAmount = amount
+            bridgeSweep = true
             preview = nil
         }
     }
@@ -783,7 +801,7 @@ struct SendView: View {
         let amount = bridgeAmount.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !destination.isEmpty, !amount.isEmpty else { return }
         do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-        let answer = await model.quoteBridge(destination: destination, amount: amount)
+        let answer = await model.quoteBridge(destination: destination, amount: amount, sweep: bridgeSweep)
         guard !Task.isCancelled else { return }
         bridgeQuote = answer.quote
         bridgeQuoteNote = answer.note
@@ -792,11 +810,10 @@ struct SendView: View {
     private func preparePayment() async {
         var fields: [String: Any]
         if bridgeMode {
-            inNicks = false
-            fields = ["bridge": ["destination": bridgeDestination, "amount": bridgeAmount]]
+            fields = ["sweep": bridgeSweep, "bridge": ["destination": bridgeDestination, "amount": bridgeAmount]]
         } else {
             let inputs = recipients.map { ["address": $0.address, "amount": $0.amount] }
-            fields = ["recipients": inputs, "amountUnit": inNicks ? "nicks" : "nock", "privateOutputs": privateOutputs]
+            fields = ["sweep": paymentSweep, "recipients": inputs, "amountUnit": inNicks ? "nicks" : "nock", "privateOutputs": privateOutputs]
         }
         if let reply = await model.perform("prepare", fields) { preview = reply.preview }
     }
@@ -846,10 +863,10 @@ struct SendView: View {
                         } } label: { Image(systemName: "qrcode.viewfinder").accessibilityLabel("Scan QR code") }
                     }.disabled(model.busy)
                     if index == recipients.count - 1 {
-                        Button("Add Recipient", systemImage: "plus") { recipients.append(PaymentRecipient(address: "", amount: "")) }.disabled(recipients.count >= 16 || model.busy)
+                        Button("Add Recipient", systemImage: "plus") { paymentSweep = false; recipients.append(PaymentRecipient(address: "", amount: "")) }.disabled(recipients.count >= 16 || model.busy)
                     }
                     HStack {
-                        TextField(inNicks ? "Amount in nicks" : "Amount in NOCK", text: $recipients[index].amount)
+                        TextField(inNicks ? "Amount in nicks" : "Amount in NOCK", text: editableAmount($recipients[index].amount, sweep: $paymentSweep))
                             .keyboardType(inNicks ? .numberPad : .decimalPad).disabled(model.busy)
                         // Max spends the whole balance, which only has one answer for one recipient.
                         if recipients.count == 1 {
@@ -868,8 +885,13 @@ struct SendView: View {
     }
 
     private func reviewPayment(_ payment: PaymentPreview) -> some View {
-            NavigationStack {
+            let inNicks = payment.bridge == nil && self.inNicks
+            return NavigationStack {
                 Form {
+                    if payment.sweep {
+                        Label("Max spends your full available balance, including the network fee.", systemImage: "exclamationmark.triangle")
+                            .font(.headline)
+                    }
                     if let bridge = payment.bridge {
                         Section("Receive on Base") {
                             Text(bridge.destination).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
@@ -909,7 +931,7 @@ struct SendView: View {
                     Section {
                         PaymentAuthenticationView(model: model) { password in
                             let reply = await model.confirmSubmission("send", fields: ["previewId": payment.id], password: password)
-                            if let txId = reply?.txId { preview = nil; submitted = txId; bridgeAmount = ""; recipients = [PaymentRecipient(address: "", amount: "")] }
+                            if let txId = reply?.txId { preview = nil; submitted = txId; clearAmounts() }
                         }
                     } footer: { Text("This sends funds on Nockchain mainnet. Check every address and amount.") }
                 }
@@ -923,6 +945,7 @@ struct SendView: View {
         if !model.pendingRecipients.isEmpty {
             inNicks = false
             bridgeMode = false
+            paymentSweep = false
             recipients = model.pendingRecipients
             model.pendingRecipients = []
             preview = nil

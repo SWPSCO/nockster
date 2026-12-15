@@ -423,6 +423,7 @@ pub fn create_and_sign_tx_with_options(
     recipients_js: JsValue,
     private_outputs: bool,
     chain_height: Option<u32>,
+    sweep: Option<bool>,
 ) -> Result<JsValue, JsValue> {
     let vault: VaultExtern = serde_wasm_bindgen::from_value(vault_js)
         .map_err(|err| JsValue::from_str(&format!("failed to deserialize vault: {err}")))?;
@@ -446,6 +447,7 @@ pub fn create_and_sign_tx_with_options(
         BuildTxOptions {
             private_outputs,
             chain_height: chain_height.map(u64::from),
+            sweep: sweep.unwrap_or_default(),
         },
     )
     .map_err(|err| JsValue::from_str(&err))?;
@@ -479,6 +481,7 @@ pub fn compose_unsigned_tx(
     notes_js: JsValue,
     recipients_js: JsValue,
     chain_height: Option<u32>,
+    sweep: Option<bool>,
 ) -> Result<JsValue, JsValue> {
     let source = tx_engine::parse_hash(source).map_err(|e| JsValue::from_str(&e))?;
     let json =
@@ -487,9 +490,14 @@ pub fn compose_unsigned_tx(
     let notes = serde_json::from_value(json).map_err(|e| JsValue::from_str(&e.to_string()))?;
     let recipients = serde_wasm_bindgen::from_value(recipients_js)
         .map_err(|e| JsValue::from_str(&e.to_string()))?;
-    let built =
-        tx_engine::build_unsigned_from_api(&source, notes, recipients, chain_height.map(u64::from))
-            .map_err(|e| JsValue::from_str(&e))?;
+    let built = tx_engine::build_unsigned_from_api(
+        &source,
+        notes,
+        recipients,
+        chain_height.map(u64::from),
+        sweep.unwrap_or_default(),
+    )
+    .map_err(|e| JsValue::from_str(&e))?;
     serde_wasm_bindgen::to_value(&TransactionResult {
         base64_tx: built.base64_tx,
         fee_paid: built.fee_paid,
@@ -520,6 +528,7 @@ pub fn max_send_amount(
         BuildTxOptions {
             private_outputs,
             chain_height: chain_height.map(u64::from),
+            ..Default::default()
         },
     )
     .map_err(|e| JsValue::from_str(&e))

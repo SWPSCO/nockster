@@ -26,7 +26,7 @@ npm run build:mobile
 
 ### iOS first
 
-Use a Mac with Xcode 26+ and the iOS 26 SDK:
+Use Xcode 27 with the iOS 27 SDK to match CI. The app supports iOS 26 and later.
 
 ```sh
 npm run mobile:ios
@@ -46,10 +46,9 @@ xcodebuild -project apps/mobile/ios/App/App.xcodeproj -scheme App \
 ```
 
 The [Build and release Nockster workflow](../.github/workflows/build.yml) uses
-the shared `[self-hosted, macOS, ARM64]` runner for iOS, matching Nockchain's
-release builder. The runner group must allow `SWPSCO/nockster` and provide Xcode
-with the iOS 26 SDK. Relevant merges to `master` and manual dispatches build
-the app. The shared Rust/WASM engine builds on Linux.
+GitHub’s `xcode-27` runner for iOS. It checks both SDKs, tests login on iPhone
+and iPad simulators, and verifies the SDK recorded in the signed archive.
+The shared Rust/WASM engine builds on Linux.
 
 The `release-ios` artifact contains a signed App Store IPA, an unsigned simulator
 ZIP, and symbols. See [release setup](releases.md) for signing secrets and the

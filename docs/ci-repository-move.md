@@ -43,11 +43,9 @@ Keep the same signing identities. The extension ID is
 `io.swps.nockster.desktop`. Wallet downloads continue to use
 `r2:swpsco/fletch/` and `https://bin.nockster.com/fletch/`.
 
-The iOS runner needs labels `self-hosted`, `macOS`, and `ARM64`, Xcode 26+, and
-access to this repository. The destination has a registered `np-macmini` runner;
-it must be online before dispatching iOS. Hardware jobs retain their own
-runner and signing requirements. Do not disable Actions for the whole destination:
-its hardware releases and Pages deployment use the same repository.
+The iOS job uses GitHub’s `xcode-27` runner with the iOS 27 SDK.
+Hardware jobs retain their own runner and signing requirements. Keep Actions
+enabled for hardware releases and Pages deployment in the same repository.
 
 ## Google identity cutover
 
@@ -114,7 +112,7 @@ Once the code is on `master` and the settings are ready, dispatch **Build and
 release Nockster** with `platform=android` and all publication checkboxes clear.
 Check the planned version code, signed APK/AAB, and R2 artifacts. Then dispatch
 Android with `google_play` selected and confirm the release in Internal testing.
-Verify iOS with `platform=ios` and `testflight` selected once its runner is online.
+Verify iOS with `platform=ios` and `testflight` selected.
 
 Master pushes build selected wallet platforms and update their R2 downloads.
 Store uploads require the corresponding manual checkbox or `publish`.

@@ -155,10 +155,10 @@ remains enabled.
 
 ## iOS simulator or iPhone
 
-Use an Apple-silicon or Intel Mac with Xcode 26+, the iOS 26 SDK, and an installed
-iOS 26 simulator runtime. Xcode 26.0–26.3 require macOS Sequoia 15.6 or newer;
-check [Apple's Xcode requirements](https://developer.apple.com/xcode/system-requirements)
-for the selected Xcode version. Command Line Tools alone cannot build the app.
+To match CI, use Xcode 27 with the iOS 27 SDK and an iOS 27 simulator
+runtime that supports iPhone 17 and iPad (A16). Check
+[Apple's Xcode requirements](https://developer.apple.com/xcode/system-requirements)
+for the macOS version required by your Xcode release.
 
 Select full Xcode for this shell, then check the SDK:
 
@@ -182,7 +182,7 @@ xcodebuild -project apps/mobile/ios/App/App.xcodeproj -scheme App \
   -derivedDataPath /tmp/nockster-ios-build CODE_SIGNING_ALLOWED=NO build
 ```
 
-With an iOS 26 simulator already booted, install and launch it:
+With an iOS 27 simulator booted, install and launch the app.
 
 ```sh
 xcrun simctl install booted /tmp/nockster-ios-build/Build/Products/Debug-iphonesimulator/App.app

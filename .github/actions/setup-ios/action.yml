@@ -1,0 +1,32 @@
+name: Prepare iOS build
+description: Verify the iOS SDKs and bundle the wallet for Xcode.
+runs:
+  using: composite
+  steps:
+    - name: Set this run's build directory
+      shell: bash
+      run: echo "IOS_BUILD_ROOT=$RUNNER_TEMP/nockster-ios-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+    - name: Check Apple build tools
+      shell: bash
+      run: |
+        set -euo pipefail
+        xcodebuild -version
+        for sdk in iphoneos iphonesimulator; do
+          version=$(xcrun --sdk "$sdk" --show-sdk-version)
+          echo "$sdk SDK $version"
+          if [[ "${version%%.*}" != 27 ]]; then
+            echo "::error::Expected $sdk SDK 27.x, found $version"
+            exit 1
+          fi
+        done
+    - uses: ./.github/actions/setup-js
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: wallet-engine
+        path: packages/wallet
+    - name: Bundle wallet engine for iOS
+      shell: bash
+      run: |
+        npm run build:mobile:web
+        npm exec --workspace @nockster/mobile -- cap sync ios
+        node scripts/configure-mobile.mjs
